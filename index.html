@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>⚡ Symbiotic Invaders</title>
+    <style>
+      :root {
+        --neon: #bfff00;
+        --crit: #ff0033;
+        --bg: #000;
+        --panel: #071107;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: radial-gradient(circle at center, #001100 0%, #000 70%);
+        color: var(--neon);
+        font-family: Inter, system-ui, monospace;
+        -webkit-font-smoothing: antialiased;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 980px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        justify-content: center;
+      }
+      header img {
+        width: 48px;
+        height: 48px;
+        border-radius: 8px;
+        box-shadow: 0 0 12px rgba(191, 255, 0, 0.25);
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.25rem;
+        text-shadow: 0 0 12px rgba(191, 255, 0, 0.25);
+      }
+      #hud {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        color: var(--neon);
+        font-weight: 600;
+      }
+      canvas {
+        width: 100%;
+        height: auto;
+        border-radius: 10px;
+        box-shadow: 0 0 30px rgba(191, 255, 0, 0.04),
+          inset 0 0 40px rgba(0, 0, 0, 0.5);
+        background: #000;
+        display: block;
+      }
+      .controls {
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        align-items: center;
+      }
+      .btn {
+        background: transparent;
+        border: 2px solid rgba(191, 255, 0, 0.12);
+        color: var(--neon);
+        padding: 10px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: 700;
+        box-shadow: 0 0 8px rgba(191, 255, 0, 0.02);
+        user-select: none;
+      }
+      .touchpad {
+        display: flex;
+        gap: 8px;
+      }
+      .touch {
+        width: 64px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        border: 2px solid rgba(191, 255, 0, 0.12);
+        background: rgba(0, 0, 0, 0.4);
+        color: var(--neon);
+        font-size: 18px;
+        touch-action: none;
+      }
+      .small {
+        font-size: 0.9rem;
+        color: #aaffb8;
+      }
+      /* Game over overlay */
+      .overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+      }
+      .overlay .panel {
+        background: rgba(0, 0, 0, 0.8);
+        border: 2px solid rgba(191, 255, 0, 0.12);
+        padding: 18px 24px;
+        border-radius: 10px;
+        text-align: center;
+        color: var(--neon);
+        box-shadow: 0 0 30px rgba(191, 255, 0, 0.06);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <!-- if you have the logo file, it can be used here; otherwise remove src -->
+        <img
+          src="b276e5c9-829a-46fb-a8a5-e10c8ed7d2a6.png"
+          alt="logo"
+          onerror="this.style.display='none'"
+        />
+        <h1>⚡ Symbiotic Invaders</h1>
+      </header>
+
+      <div id="hud">
+        <div>Network Security Strength: <span id="score">0</span></div>
+        <div class="small">Lives: <span id="lives">3</span></div>
+        <div class="small">Wave: <span id="wave">1</span></div>
+      </div>
+
+      <div style="position: relative; width: 100%">
+        <canvas id="game"></canvas>
+        <div id="overlay" class="overlay" style="display: none">
+          <div class="panel">
+            <div id="overlayText" style="font-size: 1.4rem; margin-bottom: 8px">
+              Network Breached
+            </div>
+            <div style="margin-bottom: 12px">Press R or Tap to Restart</div>
+            <button id="restartBtn" class="btn">Restart</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="touchpad" id="touchpad">
+          <div id="btnLeft" class="touch">◀</div>
+          <div id="btnFire" class="touch">●</div>
+          <div id="btnRight" class="touch">▶</div>
+        </div>
+        <div style="flex: 1"></div>
+        <button id="muteBtn" class="btn">Mute</button>
+        <button id="startBtn" class="btn">Start</button>
+      </div>
+      <div class="small" style="text-align: center; margin-top: 6px">
+        Controls: ← → / Space (shoot) / R restart — touch: left/right/fire
+      </div>
+    </div>
+
+    <script>
+      /* Symbiotic Invaders - single-file game
+   Features:
+   - player (validator core) moves left/right, shoots
+   - waves of enemies (bugs) moving like Space Invaders
+   - power-ups drop: fire rate increase, shield
+   - score labeled "Network Security Strength"
+   - Game Over = "Network Breached"
+   - keyboard + touch controls
+*/
+
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      let W = 800,
+        H = 560; // logical size; will scale to container
+      function fitCanvas() {
+        const parentW = Math.min(window.innerWidth - 48, 980);
+        const scale = parentW / W;
+        canvas.style.width = W * scale + "px";
+        canvas.style.height = H * scale + "px";
+        canvas.width = W;
+        canvas.height = H;
+      }
+      window.addEventListener("resize", fitCanvas);
+      fitCanvas();
+
+      // HUD
+      const scoreEl = document.getElementById("score");
+      const livesEl = document.getElementById("lives");
+      const waveEl = document.getElementById("wave");
+      const overlay = document.getElementById("overlay");
+      const overlayText = document.getElementById("overlayText");
+      const restartBtn = document.getElementById("restartBtn");
+      const muteBtn = document.getElementById("muteBtn");
+      const startBtn = document.getElementById("startBtn");
+
+      let audioCtx = null;
+      let muted = false;
+
+      function initAudio() {
+        if (audioCtx) return;
+        try {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        } catch (e) {
+          audioCtx = null;
+        }
+      }
+
+      function beep(type = "short") {
+        if (muted || !audioCtx) return;
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        if (type === "short") {
+          o.frequency.value = 800;
+          g.gain.value = 0.05;
+          o.start();
+          o.stop(audioCtx.currentTime + 0.06);
+        }
+        if (type === "long") {
+          o.frequency.value = 600;
+          g.gain.value = 0.05;
+          o.start();
+          o.stop(audioCtx.currentTime + 0.18);
+        }
+        if (type === "hit") {
+          o.frequency.value = 240;
+          g.gain.value = 0.08;
+          o.start();
+          o.stop(audioCtx.currentTime + 0.12);
+        }
+      }
+
+      // Game state
+      let state = "menu"; // menu, playing, over
+      let score = 0;
+      let lives = 3;
+      let wave = 1;
+      let player,
+        bullets,
+        enemies,
+        enemyDir,
+        enemySpeed,
+        dropTimer,
+        powerups,
+        shieldTimer,
+        fireCooldown,
+        fireRateBoostTimer;
+      let keys = { left: false, right: false, fire: false };
+      let touchLeft = false,
+        touchRight = false,
+        touchFire = false;
+      let lastShot = 0;
+      let lastFrame = 0;
+      let enemyMoveTimer = 0;
+      let enemyMoveInterval = 600; // ms
+      let enemyDropDistance = 18;
+      let baseEnemySpeed = 600;
+
+      // Entities
+      function resetGame() {
+        score = 0;
+        lives = 3;
+        wave = 1;
+        player = { x: W / 2, y: H - 60, w: 38, h: 20, speed: 6, shield: false };
+        bullets = [];
+        enemies = [];
+        enemyDir = 1; // 1: right, -1: left
+        enemySpeed = baseEnemySpeed;
+        dropTimer = 0;
+        powerups = [];
+        shieldTimer = 0;
+        fireCooldown = 0;
+        fireRateBoostTimer = 0;
+        spawnWave(wave);
+        updateHUD();
+        overlay.style.display = "none";
+        state = "playing";
+        lastFrame = performance.now();
+        requestAnimationFrame(loop);
+      }
+
+      function spawnWave(n) {
+        enemies = [];
+        const rows = Math.min(3 + Math.floor(n / 2), 6);
+        const cols = 8;
+        const startX = 80,
+          startY = 60;
+        const gapX = 60,
+          gapY = 44;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const ex = startX + c * gapX;
+            const ey = startY + r * gapY;
+            enemies.push({
+              x: ex,
+              y: ey,
+              w: 32,
+              h: 20,
+              hp: 1,
+              flicker: Math.random() * 1000,
+            });
+          }
+        }
+        // speed scales with wave
+        enemyMoveInterval = Math.max(220, baseEnemySpeed - (n - 1) * 40);
+        enemyDropDistance = 18 + Math.floor(n / 3) * 6;
+        waveEl.innerText = wave;
+      }
+
+      // spawn enemy-fired projectile (optional)
+      // drop power-up occasionally
+      function maybeSpawnPower(x, y) {
+        if (Math.random() < 0.12) {
+          const types = ["rate", "shield", "score"];
+          powerups.push({
+            x,
+            y,
+            type: types[Math.floor(Math.random() * types.length)],
+            r: 10,
+            vy: 1.8,
+          });
+        }
+      }
+
+      // shooting
+      function shoot() {
+        const now = performance.now();
+        const cooldown = fireRateBoostTimer > 0 ? 180 : 360;
+        if (now - lastShot < cooldown) return;
+        lastShot = now;
+        bullets.push({ x: player.x, y: player.y - 18, vy: -8, w: 6, h: 12 });
+        beep("short");
+      }
+
+      // update HUD
+      function updateHUD() {
+        scoreEl.innerText = score;
+        livesEl.innerText = lives;
+        waveEl.innerText = wave;
+      }
+
+      // handle collisions
+      function rectHit(a, b) {
+        return (
+          a.x - a.w / 2 < b.x + b.w / 2 &&
+          a.x + a.w / 2 > b.x - b.w / 2 &&
+          a.y - a.h / 2 < b.y + b.h / 2 &&
+          a.y + a.h / 2 > b.y - b.h / 2
+        );
+      }
+
+      // draw background pulsing grid
+      let bgPulse = 0;
+      function drawBackground(dt) {
+        bgPulse += dt * 0.002;
+        ctx.fillStyle = "#000011";
+        ctx.fillRect(0, 0, W, H);
+        // pulsing lines
+        const spacing = 24;
+        ctx.save();
+        ctx.globalAlpha = 0.12 + 0.06 * Math.sin(bgPulse * 2);
+        ctx.strokeStyle = "#003300";
+        ctx.lineWidth = 1;
+        for (let x = 0; x < W; x += spacing) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, H);
+          ctx.stroke();
+        }
+        for (let y = 0; y < H; y += spacing) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+        // subtle radial vignette
+        const g = ctx.createRadialGradient(
+          W / 2,
+          H / 2,
+          20,
+          W / 2,
+          H / 2,
+          Math.max(W, H) / 1.2
+        );
+        g.addColorStop(0, "rgba(0,40,0,0.0)");
+        g.addColorStop(1, "rgba(0,0,0,0.6)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      // draw player
+      function drawPlayer() {
+        ctx.save();
+        // shield halo
+        if (player.shield) {
+          ctx.beginPath();
+          ctx.fillStyle = "rgba(0,255,200,0.06)";
+          ctx.arc(player.x, player.y, player.w, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // body
+        ctx.beginPath();
+        ctx.fillStyle = "rgba(191,255,0,1)";
+        ctx.shadowColor = "rgba(191,255,0,0.95)";
+        ctx.shadowBlur = 18;
+        ctx.moveTo(player.x - 20, player.y + 10);
+        ctx.lineTo(player.x + 20, player.y + 10);
+        ctx.lineTo(player.x + 8, player.y - 12);
+        ctx.lineTo(player.x - 8, player.y - 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        // core glow
+        ctx.beginPath();
+        ctx.fillStyle = "#ffffff";
+        ctx.globalAlpha = 0.08;
+        ctx.arc(player.x, player.y - 2, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.restore();
+      }
+
+      // draw bullet
+      function drawBullet(b) {
+        ctx.save();
+        ctx.fillStyle = "#bfff00";
+        ctx.shadowColor = "#bfff00";
+        ctx.shadowBlur = 12;
+        ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+        ctx.restore();
+      }
+
+      // draw enemies
+      function drawEnemy(e, t) {
+        ctx.save();
+        // flicker red
+        const flick = 0.6 + 0.4 * Math.sin((t + e.flicker) / 120);
+        ctx.fillStyle = `rgba(255,0,51,${0.85 * flick})`;
+        ctx.shadowColor = `rgba(255,0,51,0.9)`;
+        ctx.shadowBlur = 12 * flick;
+        ctx.fillRect(e.x - e.w / 2, e.y - e.h / 2, e.w, e.h);
+        // eyes
+        ctx.fillStyle = "#000";
+        ctx.fillRect(e.x - 10, e.y - 2, 6, 6);
+        ctx.fillRect(e.x + 4, e.y - 2, 6, 6);
+        ctx.restore();
+      }
+
+      // draw power-up
+      function drawPower(p) {
+        ctx.save();
+        if (p.type === "rate") ctx.fillStyle = "#00ffd1";
+        else if (p.type === "shield") ctx.fillStyle = "#66ff66";
+        else ctx.fillStyle = "#bfff00";
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // main loop
+      function loop(ts) {
+        if (state !== "playing") return;
+        const dt = ts - lastFrame;
+        lastFrame = ts;
+
+        // inputs
+        if (keys.left || touchLeft) player.x -= player.speed;
+        if (keys.right || touchRight) player.x += player.speed;
+        if (touchFire || keys.fire) shoot();
+        // clamp
+        player.x = Math.max(28, Math.min(W - 28, player.x));
+
+        // move bullets
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          bullets[i].y += bullets[i].vy;
+          if (bullets[i].y < -10) bullets.splice(i, 1);
+        }
+
+        // enemy movement timer
+        enemyMoveTimer += dt;
+        if (enemyMoveTimer > enemyMoveInterval) {
+          enemyMoveTimer = 0;
+          // move pattern
+          let rightMost = Math.max(...enemies.map((e) => e.x + e.w / 2));
+          let leftMost = Math.min(...enemies.map((e) => e.x - e.w / 2));
+          let hitEdge =
+            (enemyDir === 1 && rightMost + 12 >= W) ||
+            (enemyDir === -1 && leftMost - 12 <= 0);
+          if (hitEdge) {
+            // drop and reverse
+            enemies.forEach((e) => (e.y += enemyDropDistance));
+            enemyDir *= -1;
+          } else {
+            enemies.forEach((e) => (e.x += enemyDir * 18));
+          }
+          // occasionally drop a powerup from a random enemy
+          if (Math.random() < 0.12) {
+            const shooter = enemies[Math.floor(Math.random() * enemies.length)];
+            if (shooter) maybeSpawnPower(shooter.x, shooter.y);
+          }
+        }
+
+        // collide bullets with enemies
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const b = bullets[i];
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            const e = enemies[j];
+            if (
+              rectHit(
+                { x: b.x, y: b.y, w: b.w, h: b.h },
+                { x: e.x, y: e.y, w: e.w, h: e.h }
+              )
+            ) {
+              // hit!
+              bullets.splice(i, 1);
+              enemies.splice(j, 1);
+              score += 10;
+              maybeSpawnPower(e.x, e.y);
+              beep("hit");
+              break;
+            }
+          }
+        }
+
+        // enemies reach bottom -> damage
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          if (e.y + e.h / 2 >= player.y - 20) {
+            // enemy collides with player
+            enemies.splice(i, 1);
+            if (!player.shield) {
+              lives -= 1;
+              beep("long");
+              if (lives <= 0) {
+                gameOver();
+                return;
+              }
+            } else {
+              // shield absorbs
+              player.shield = false;
+            }
+          }
+        }
+
+        // update powerups
+        for (let i = powerups.length - 1; i >= 0; i--) {
+          const p = powerups[i];
+          p.y += p.vy;
+          if (p.y > H + 20) {
+            powerups.splice(i, 1);
+            continue;
+          }
+          // if collected by player
+          if (Math.hypot(p.x - player.x, p.y - player.y) < p.r + 22) {
+            if (p.type === "shield") {
+              player.shield = true;
+              setTimeout(() => {
+                player.shield = false;
+              }, 5000);
+            } else if (p.type === "rate") {
+              fireRateBoostTimer = performance.now() + 6000;
+            } else if (p.type === "score") {
+              score += 50;
+            }
+            powerups.splice(i, 1);
+            beep("long");
+          }
+        }
+
+        // check wave cleared
+        if (enemies.length === 0) {
+          wave++;
+          spawnWave(wave);
+          // award small restore
+          lives = Math.min(5, lives + 1);
+        }
+
+        // draw everything
+        drawBackground(dt);
+        // draw bullets
+        for (const b of bullets) drawBullet(b);
+        // draw powerups
+        for (const p of powerups) drawPower(p);
+        // draw enemies
+        for (const e of enemies) drawEnemy(e, ts);
+        // draw player
+        drawPlayer();
+
+        // draw UI glow
+        ctx.save();
+        ctx.fillStyle = "rgba(191,255,0,0.02)";
+        ctx.fillRect(0, H - 80, W, 80);
+        ctx.restore();
+
+        updateHUD();
+        requestAnimationFrame(loop);
+      }
+
+      // keyboard handlers
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft") {
+          keys.left = true;
+        }
+        if (e.key === "ArrowRight") {
+          keys.right = true;
+        }
+        if (e.code === "Space") {
+          keys.fire = true;
+          shoot();
+        }
+        if (e.key.toLowerCase() === "r") {
+          if (state === "over") {
+            resetGame();
+          } else {
+            resetGame();
+          }
+        }
+        if (e.key.toLowerCase() === "m") {
+          muted = !muted;
+          if (!audioCtx) initAudio();
+        }
+      });
+      window.addEventListener("keyup", (e) => {
+        if (e.key === "ArrowLeft") {
+          keys.left = false;
+        }
+        if (e.key === "ArrowRight") {
+          keys.right = false;
+        }
+        if (e.code === "Space") {
+          keys.fire = false;
+        }
+      });
+
+      // touch buttons
+      const btnLeft = document.getElementById("btnLeft");
+      const btnRight = document.getElementById("btnRight");
+      const btnFire = document.getElementById("btnFire");
+      function addTouch(el, startCb, endCb) {
+        el.addEventListener(
+          "touchstart",
+          (ev) => {
+            ev.preventDefault();
+            startCb();
+            initAudio();
+          },
+          { passive: false }
+        );
+        el.addEventListener(
+          "touchend",
+          (ev) => {
+            ev.preventDefault();
+            endCb();
+          },
+          { passive: false }
+        );
+        el.addEventListener("mousedown", () => startCb());
+        el.addEventListener("mouseup", () => endCb());
+        el.addEventListener("mouseleave", () => endCb());
+      }
+      addTouch(
+        btnLeft,
+        () => {
+          touchLeft = true;
+        },
+        () => {
+          touchLeft = false;
+        }
+      );
+      addTouch(
+        btnRight,
+        () => {
+          touchRight = true;
+        },
+        () => {
+          touchRight = false;
+        }
+      );
+      addTouch(
+        btnFire,
+        () => {
+          touchFire = true;
+          shoot();
+        },
+        () => {
+          touchFire = false;
+        }
+      );
+
+      muteBtn.addEventListener("click", () => {
+        muted = !muted;
+        muteBtn.innerText = muted ? "Unmute" : "Mute";
+        initAudio();
+      });
+
+      startBtn.addEventListener("click", () => {
+        if (state !== "playing") {
+          resetGame();
+          initAudio();
+        }
+      });
+
+      // game over
+      function gameOver() {
+        state = "over";
+        overlay.style.display = "flex";
+        overlayText.innerText = "Network Breached";
+        document.getElementById("overlay").style.pointerEvents = "auto";
+        beep("long");
+      }
+
+      restartBtn.addEventListener("click", () => {
+        resetGame();
+      });
+
+      // init
+      resetGame();
+
+      // expose shoot on space-friendly single press for mobile
+      document.addEventListener(
+        "touchstart",
+        () => {
+          initAudio();
+        },
+        { once: true }
+      );
+    </script>
+  </body>
+</html>
